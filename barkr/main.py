@@ -118,34 +118,38 @@ class Barkr:
         """
 
         for connection in self.connections:
-            max_amount: int = self.write_rate_limit or len(
-                self.message_queues[connection.name]
+            # Writing is only allowed for connections with the WRITE mode.
+            # Read-only connections never accumulate messages in their own
+            # queues, so there is nothing to drain for them.
+            if ConnectionMode.WRITE not in connection.modes:
+                continue
+
+            with self.message_queues_lock:
+                queue = self.message_queues[connection.name]
+                max_amount = self.write_rate_limit or len(queue)
+                messages = list(islice(queue, max_amount))
+                n_messages = len(messages)
+                remaining = len(queue) - n_messages
+
+            if not messages:
+                continue
+
+            logger.info(
+                "Writing %s message(s) from %s's queue "
+                "(%s messages remaining after that)",
+                n_messages,
+                connection.name,
+                remaining,
+            )
+            connection.write(messages)
+            logger.info(
+                "Posted %s message(s) from %s's queue",
+                n_messages,
+                connection.name,
             )
 
-            # Writing is only allowed for connections with the WRITE mode
-            if ConnectionMode.WRITE in connection.modes:
-                with self.message_queues_lock:
-                    queue = self.message_queues[connection.name]
-                    messages = list(islice(queue, max_amount))
-                    n_messages = len(messages)
-
-                    if messages:
-                        logger.info(
-                            "Writing %s message(s) from %s's queue "
-                            "(%s messages remaining after that)",
-                            n_messages,
-                            connection.name,
-                            len(queue) - n_messages,
-                        )
-                        connection.write(messages)
-                        logger.info(
-                            "Posted %s message(s) from %s's queue",
-                            n_messages,
-                            connection.name,
-                        )
-
-            # Clear sent messages from the queue for the current connection.
-            # Existing deque is mutated in-place via popleft.
+            # Clear sent messages from the queue. Existing deque is mutated
+            # in-place via popleft.
             with self.message_queues_lock:
                 queue = self.message_queues[connection.name]
                 for _ in range(min(max_amount, len(queue))):
