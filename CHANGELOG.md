@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](http://keepachangelog.com/) and this project adheres to [Semantic Versioning](http://semver.org/).
 
+## [0.17.3] - 2026-12-06
+
+### Changed
+
+- Minor optimization on Barkr's `write` logic.
+- Minor dependency updates.
+
 ## [0.17.2] - 2026-11-22
 
 ### Added
